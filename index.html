@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draft Dripper</title>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#1d2421;--mute:#68716c;--line:#dfe3dd;--acc:#1f6f5c;--acc-ink:#fff;--bad:#a3342b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--card:#1c211f;--ink:#e8ece9;--mute:#8e9893;--line:#2e3532;--acc:#58c2a5;--acc-ink:#0d1512;--bad:#ef8b80;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:26px;margin:0 0 2px;letter-spacing:-.01em}h2{font-size:15px;margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 22px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stats b{display:block;font-size:24px}.stats span{color:var(--mute);font-size:13px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:12px 0 4px}.bar i{display:block;height:100%;background:var(--acc);width:0}
+button{font:inherit;padding:8px 14px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.p{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:3px}
+input{font:inherit;width:96px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
+ul{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto}li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+li:first-child{border-top:0}li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.m{color:var(--mute)}.err{color:var(--bad)}
+li button{padding:2px 8px;font-size:12px}#msg{min-height:20px}
+@media(max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
+</style></head><body><main>
+<h1>Draft Dripper</h1><p class="sub">Sends the drafts in your Gmail one at a time, spread across the day.</p>
+
+<section id="auth"></section>
+<section><div class="stats">
+ <div><b id="sQ">0</b><span>in queue</span></div><div><b id="sS">0</b><span>sent</span></div>
+ <div><b id="sT">0</b><span>sent today</span></div><div><b id="sF">0</b><span>skipped</span></div></div>
+ <div class="bar"><i id="bar"></i></div><div class="m" id="next"></div></section>
+
+<section><h2>Schedule</h2><div class="row">
+ <label>Emails per day<input id="perDay" type="number" min="1" max="450"></label>
+ <label>Start hour (0-23)<input id="startHour" type="number" min="0" max="23"></label>
+ <label>End hour (1-24)<input id="endHour" type="number" min="1" max="24"></label>
+ <button id="save">Save schedule</button></div>
+ <p class="m" id="pace"></p></section>
+
+<section><div class="row"><button id="load">Load drafts from Gmail</button><button class="p" id="go">Start sending</button><button id="stop">Pause</button><button id="retry">Retry skipped</button></div><p id="msg" class="m"></p></section>
+
+<section><h2>Up next</h2><ul id="up"></ul></section>
+<section><h2>Skipped</h2><ul id="fail"></ul></section>
+<section><h2>Activity</h2><ul id="log"></ul></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let total=0,editing=false;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(p,body){const r=await fetch('/api/'+p,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(r.status===401){location='/login';throw new Error('Signed out')}const j=await r.json();if(!r.ok)throw new Error(j.error);return j}
+function render(s){
+ $('auth').innerHTML=(s.authed?`<span>Connected as <b>${esc(s.email||'your Gmail')}</b></span> <a class="m" href="/auth/login">Reconnect</a>`:`<button class="p" onclick="location='/auth/login'">Connect Gmail</button>`)+`<div class="m" style="margin:6px 0 10px">${s.sheet.connected?'Sheet: '+esc(s.sheet.tab)+(s.sheet.tracked?`, ${s.sheet.tracked} contacts tracked, ${s.sheet.dnc} on Do Not Contact`:' (loads with your drafts)'):'Sheet access needed. Click Reconnect and approve Google Sheets.'}</div><button onclick="fetch('/logout',{method:'POST'}).then(()=>location='/login')">Sign out</button>`;
+ $('sQ').textContent=s.queued;$('sS').textContent=s.sent;$('sT').textContent=s.todayCount;$('sF').textContent=s.failed;
+ total=s.queued+s.sent;$('bar').style.width=total?(100*s.sent/total)+'%':'0';
+ $('go').disabled=s.running||!s.queued;$('stop').disabled=!s.running;
+ $('next').textContent=s.running?(s.nextAt?'Running. Next email around '+new Date(s.nextAt).toLocaleTimeString():'Running'):(s.queued?'Paused':'Not running');
+ if(!editing){for(const k of['perDay','startHour','endHour'])$(k).value=s.settings[k]}
+ const days=Math.ceil(s.queued/s.settings.perDay),mins=((s.settings.endHour-s.settings.startHour)*60/s.settings.perDay).toFixed(1);
+ $('pace').textContent=s.queued?`About one email every ${mins} min. ${s.queued} emails takes roughly ${days} day${days>1?'s':''}.`:'';
+ $('up').innerHTML=s.upcoming.length?s.upcoming.map(d=>`<li><span>${esc(d.subject)} <span class="m">to ${esc(d.to||'no recipient')}</span></span><button data-id="${d.id}">Remove</button></li>`).join(''):'<li class="m">Nothing queued. Load your drafts to begin.</li>';
+ $('fail').innerHTML=s.failedList.length?s.failedList.map(d=>`<li><span>${esc(d.subject)}</span><span class="err">${esc(d.error)}</span></li>`).join(''):'<li class="m">None</li>';
+ $('log').innerHTML=s.log.slice(0,12).map(l=>`<li><span>${esc(l.m)}</span><span class="m">${new Date(l.t).toLocaleTimeString()}</span></li>`).join('')||'<li class="m">No activity yet</li>';
+}
+async function run(fn,busy){try{if(busy)$('msg').textContent=busy;render(await fn());$('msg').textContent=''}catch(e){$('msg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
+$('load').onclick=()=>run(()=>api('load',{}),'Reading drafts. This can take a minute for 1,000.');
+$('go').onclick=()=>{const n=$('sQ').textContent;if(confirm(`Start sending ${n} drafts from your Gmail, about ${$('perDay').value} per day? Sent emails can't be recalled.`))run(()=>api('start',{}))};
+$('stop').onclick=()=>run(()=>api('pause',{}));
+$('retry').onclick=()=>run(()=>api('retry-failed',{}));
+$('save').onclick=()=>{editing=false;run(()=>api('settings',{perDay:$('perDay').value,startHour:$('startHour').value,endHour:$('endHour').value}))};
+for(const k of['perDay','startHour','endHour'])$(k).oninput=()=>editing=true;
+$('up').onclick=e=>{const id=e.target.dataset.id;if(id)run(()=>api('skip',{id}))};
+const poll=()=>api('status').then(render).catch(()=>{});poll();setInterval(poll,5000);
+</script></body></html>
