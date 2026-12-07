@@ -188,6 +188,8 @@ app.post('/login', (req, res) => {
 });
 app.post('/logout', (_req, res) => { res.setHeader('Set-Cookie', `dd_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${SECURE}`); res.json({ ok: true }); });
 app.use((req, res, next) => isAuthed(req) ? next() : req.path.startsWith('/api') ? res.status(401).json({ error: 'Not signed in' }) : res.redirect('/login'));
+const pageRoot = () => process.cwd() + (fs.existsSync('public/index.html') ? '/public' : '');
+app.get(['/', '/index.html'], (_req, res) => res.sendFile('index.html', { root: pageRoot() }, (e) => e && res.status(404).send('index.html not found. Put it in a folder named "public" next to server.js.')));
 app.use(express.static('public'));
 
 app.get('/auth/login', (_req, res) =>
