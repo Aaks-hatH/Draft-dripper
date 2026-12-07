@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Draft Dripper</title>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#1d2421;--mute:#68716c;--line:#dfe3dd;--acc:#1f6f5c;--acc-ink:#fff;--bad:#a3342b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--card:#1c211f;--ink:#e8ece9;--mute:#8e9893;--line:#2e3532;--acc:#58c2a5;--acc-ink:#0d1512;--bad:#ef8b80;color-scheme:dark}}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+form{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:24px;width:min(340px,90vw)}
+h1{font-size:22px;margin:0 0 14px}input,button{font:inherit;width:100%;padding:9px;border-radius:7px;border:1px solid var(--line);margin-bottom:10px}
+input{background:var(--bg);color:var(--ink)}button{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);cursor:pointer}
+input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}#e{color:var(--bad);min-height:20px;margin:0}
+</style></head><body>
+<form id="f"><h1>Draft Dripper</h1><input id="p" type="password" placeholder="Password" autocomplete="current-password" autofocus required><button>Sign in</button><p id="e"></p></form>
+<script>
+f.onsubmit=async e=>{e.preventDefault();const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p.value})});
+if(r.ok)location='/';else document.getElementById('e').textContent=(await r.json()).error}
+</script></body></html>
