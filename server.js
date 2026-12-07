@@ -92,6 +92,7 @@ async function tick() {
 const SHEET_ID = process.env.SHEET_ID || '1UGnDIN-12sVfC6xAzn6WDEYV0SvyY9yccx529rBE2yU';
 const TRACKER_TAB = process.env.TRACKER_TAB || 'Outreach Tracker';
 const DNC_TAB = process.env.DNC_TAB || 'Do Not Contact';
+const MAX_PER_DAY = +process.env.MAX_PER_DAY || 450;
 const REQUIRE_MATCH = process.env.REQUIRE_MATCH === '1';
 const BLOCKED = /opt(ed)?.?out|do not contact|dnc|bounc|interested|repl|unsubscrib|suppress|invalid|review/i;
 const sheets = () => { oauth.setCredentials(S.tokens); return google.sheets({ version: 'v4', auth: oauth }); };
@@ -221,7 +222,7 @@ app.post('/api/retry-failed', wrap(async () => { S.queue.push(...S.failed.map(({
 app.post('/api/settings', wrap(async (req) => {
   const c = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d));
   const s = req.body;
-  S.settings = { perDay: c(s.perDay, 1, 450, 200), startHour: c(s.startHour, 0, 23, 9), endHour: c(s.endHour, 1, 24, 19) };
+  S.settings = { perDay: c(s.perDay, 1, MAX_PER_DAY, 200), startHour: c(s.startHour, 0, 23, 9), endHour: c(s.endHour, 1, 24, 19) };
   if (S.settings.endHour <= S.settings.startHour) S.settings.endHour = Math.min(24, S.settings.startHour + 1);
   save(); return status();
 }));
