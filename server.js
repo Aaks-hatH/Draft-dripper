@@ -5,7 +5,8 @@ import fs from 'fs';
 import crypto from 'crypto';
 
 const PORT = process.env.PORT || 3000;
-const BASE = `http://localhost:${PORT}`;
+const BASE = (process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
+const SECURE = BASE.startsWith('https') ? '; Secure' : '';
 const oauth = new google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, `${BASE}/auth/callback`);
 const FILE = 'state.json';
 const def = { tokens: null, email: null, queue: [], sent: [], failed: [], running: false, day: '', todayCount: 0, nextAt: null, log: [], settings: { perDay: 200, startHour: 9, endHour: 19 } };
@@ -163,12 +164,14 @@ const isAuthed = (req) => {
 const fails = new Map();
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json());
 app.use((req, res, next) => {
   const o = req.headers.origin;
   if (req.method === 'POST' && o && o !== BASE) return res.status(403).json({ error: 'Bad origin' });
   next();
 });
+app.get('/health', (_req, res) => res.send('ok'));
 app.get('/login', (req, res) => (isAuthed(req) ? res.redirect('/') : res.sendFile('login.html', { root: process.cwd() })));
 app.post('/login', (req, res) => {
   const f = fails.get(req.ip) || { n: 0, until: 0 };
@@ -180,10 +183,10 @@ app.post('/login', (req, res) => {
   }
   fails.delete(req.ip);
   const exp = Date.now() + 7 * 864e5;
-  res.setHeader('Set-Cookie', `dd_session=${exp}.${sign(String(exp))}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`);
+  res.setHeader('Set-Cookie', `dd_session=${exp}.${sign(String(exp))}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${SECURE}`);
   res.json({ ok: true });
 });
-app.post('/logout', (_req, res) => { res.setHeader('Set-Cookie', 'dd_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'); res.json({ ok: true }); });
+app.post('/logout', (_req, res) => { res.setHeader('Set-Cookie', `dd_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${SECURE}`); res.json({ ok: true }); });
 app.use((req, res, next) => isAuthed(req) ? next() : req.path.startsWith('/api') ? res.status(401).json({ error: 'Not signed in' }) : res.redirect('/login'));
 app.use(express.static('public'));
 
@@ -222,4 +225,4 @@ app.post('/api/settings', wrap(async (req) => {
 }));
 
 if (S.running) schedule(2000);
-app.listen(PORT, '127.0.0.1', () => console.log(`Draft Dripper running at ${BASE}`));
+app.listen(PORT, process.env.BASE_URL || process.env.RENDER ? '0.0.0.0' : '127.0.0.1', () => console.log(`Draft Dripper running at ${BASE}`));
